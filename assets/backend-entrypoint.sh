@@ -3,6 +3,8 @@ set -ea
 
 source /assets/config.env
 
+API_BASE_URI=${S9_API_BASE_PATH:?}
+
 # Dojo reads its own onion, and the explorer's, out of the Tor data directory
 # that upstream's compose stack shares with a tor container. StartOS resolves
 # both instead, so seed the files Dojo expects to find.
@@ -11,14 +13,13 @@ mkdir -p /var/lib/tor/hsv3dojo
 echo -n "$TOR_ADDRESS" > /var/lib/tor/hsv3dojo/hostname
 
 if [ "$COMMON_BTC_NETWORK" = "testnet" ]; then
-	API_BASE_URI=/test/v2
 	EXPLORER_ENDPOINT="$EXPLORER_ONION/testnet4"
-	cp /home/node/app/static/admin/conf/index-testnet.js /home/node/app/static/admin/conf/index.js
 else
-	API_BASE_URI=/v2
 	EXPLORER_ENDPOINT="$EXPLORER_ONION"
-	cp /home/node/app/static/admin/conf/index-mainnet.js /home/node/app/static/admin/conf/index.js
 fi
+
+# Each maintenance-tool build has a fixed API prefix.
+ln -sfn "admin-$COMMON_BTC_NETWORK" /home/node/app/dist/static/admin
 
 mkdir -p /var/lib/tor/hsv3explorer
 echo -n "$EXPLORER_ENDPOINT" > /var/lib/tor/hsv3explorer/hostname

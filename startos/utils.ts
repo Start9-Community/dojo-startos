@@ -25,6 +25,11 @@ import {
   electrumPort as fulcrumPort,
   mainHostId as fulcrumHostId,
 } from 'fulcrum-startos/startos/utils'
+import {
+  electrumPort as fulcrumTestnetPort,
+  mainHostId as fulcrumTestnetHostId,
+} from 'fulcrum-testnet-startos/startos/utils'
+import type { StoreJson } from './fileModels/store.json'
 import { sdk } from './sdk'
 
 /** nginx — the only port reachable from outside the container. */
@@ -48,13 +53,14 @@ export const mysqlUser = 'samourai'
 
 /**
  * Each supported Bitcoin flavor's bindings, imported from that package rather
- * than hardcoded — mainnet and testnet4 differ on every port and on which
- * volume holds the RPC cookie. Keyed by package id, which is also the
- * dependency id in dependencies.ts.
+ * than hardcoded. Keyed by package id, which is also the dependency id in
+ * dependencies.ts. The Wallet API path applies to the published interface and
+ * pairing code.
  */
 export const bitcoinNodes = {
   bitcoind: {
     network: 'mainnet',
+    apiBasePath: '/v2',
     rpc: { hostId: coreRpcHostId, internalPort: coreRpcPort },
     zmqBlock: { hostId: coreZmqHostId, internalPort: coreZmqPortBlock },
     zmqTx: { hostId: coreZmqHostId, internalPort: coreZmqPortTransaction },
@@ -63,6 +69,7 @@ export const bitcoinNodes = {
   },
   'bitcoind-testnet': {
     network: 'testnet',
+    apiBasePath: '/test/v2',
     rpc: { hostId: testnetRpcHostId, internalPort: testnetRpcPort },
     zmqBlock: { hostId: testnetZmqHostId, internalPort: testnetZmqPortBlock },
     zmqTx: {
@@ -77,13 +84,31 @@ export const bitcoinNodes = {
 
 export type BitcoinNode = keyof typeof bitcoinNodes
 
-/** Each supported indexer's host id and internal (plaintext) Electrum port. */
+/**
+ * Each supported indexer's host id and internal (plaintext) Electrum port,
+ * keyed by package id, which is also the dependency id in dependencies.ts.
+ */
 export const indexers = {
   fulcrum: { hostId: fulcrumHostId, internalPort: fulcrumPort },
   electrs: { hostId: electrsHostId, internalPort: electrsPort },
+  'fulcrum-testnet': {
+    hostId: fulcrumTestnetHostId,
+    internalPort: fulcrumTestnetPort,
+  },
 } as const
 
 export type Indexer = keyof typeof indexers
+
+/**
+ * The indexer package Dojo actually reads from. The stored selection only
+ * chooses between the mainnet indexers: an indexer serves one chain, and
+ * Fulcrum (testnet4) is the only testnet4 one, so testnet4 always uses it.
+ */
+export const activeIndexer = (
+  bitcoinNode: BitcoinNode,
+  selected: StoreJson['indexer'],
+): Indexer =>
+  bitcoinNode === 'bitcoind-testnet' ? 'fulcrum-testnet' : selected
 
 /**
  * The selected Bitcoin node's RPC and ZMQ endpoints over the LXC bridge,
@@ -112,7 +137,7 @@ export const getBitcoinBridge = async (
 }
 
 /**
- * The selected indexer's plaintext Electrum endpoint over the bridge. Both
+ * The selected indexer's plaintext Electrum endpoint over the bridge. The
  * indexers bind Electrum as `secure: null` with `addSsl`, publishing a
  * plaintext and a TLS address; Dojo speaks plain TCP, so pin the plaintext one.
  */
